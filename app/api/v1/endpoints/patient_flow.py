@@ -79,7 +79,7 @@ def get_clinic_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
         
         return {
             "id": "11111111-1111-1111-1111-111111111111",
-            "name": f"Demo {category_enum} Center" if category_enum == "Laboratory" else f"Demo {category_enum} Clinic",
+            "name": "Demo Diagnostic Laboratory" if category_enum == "Laboratory" else f"Demo {category_enum} Clinic",
             "logo_url": None,
             "theme_color": "#ec4899" if category_str == "ivf" else "#8b5cf6" if category_str == "dermatology" else "#f43f5e" if category_str == "gynecology" else "#0ea5e9" if category_str == "dentist" else "#10b981",
             "category": category_enum,

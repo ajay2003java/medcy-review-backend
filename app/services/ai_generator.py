@@ -1,3 +1,4 @@
+import re
 import time
 import random
 from typing import Optional, Union
@@ -171,11 +172,11 @@ CATEGORY_SEO_TEMPLATES = {
             "I visited {clinic_name}{service_phrase} and the entire diagnostic testing experience was completely seamless.",
             "If you need an accurate and reliable diagnostic laboratory, {clinic_name} is second to none.",
             "Had a great experience getting my lab tests done at {clinic_name}{service_phrase}.",
-            "{clinic_name} is by far the most professional diagnostic center and pathology lab I have ever visited{service_phrase}.",
+            "{clinic_name} is by far the most professional diagnostic and pathology lab I have ever visited{service_phrase}.",
             "I chose {clinic_name}{service_phrase} based on strong recommendations and I was thoroughly impressed.",
             "Getting tests done at {clinic_name}{service_phrase} was quick, organized, and stress-free.",
             "My experience with the laboratory team at {clinic_name}{service_phrase} was exceptionally smooth from check-in to report delivery.",
-            "Hands down the top diagnostic center in the city — {clinic_name} sets a high benchmark for pathology services.",
+            "Hands down the top diagnostic laboratory in the city — {clinic_name} sets a high benchmark for pathology services.",
             "I regularly rely on {clinic_name}{service_phrase} for routine health checkups and they never disappoint.",
             "Visiting {clinic_name}{service_phrase} proved that diagnostic tests can be quick, comfortable, and painless.",
             "Highly impressed with the punctuality and hygiene at {clinic_name}{service_phrase}.",
@@ -194,9 +195,9 @@ CATEGORY_SEO_TEMPLATES = {
             "The diagnostic machinery is modern and the lab environment feels calm, sterile, and welcoming."
         ],
         'closers': [
-            "Easily the best diagnostic laboratory and pathology center around — 5 stars for {clinic_name}!",
+            "Easily the best diagnostic and pathology laboratory around — 5 stars for {clinic_name}!",
             "I strongly recommend {clinic_name} to anyone seeking timely, reliable, and accurate lab reports.",
-            "A dependable diagnostic center with wonderful staff. Thank you, {clinic_name}!",
+            "A dependable diagnostic laboratory with wonderful staff. Thank you, {clinic_name}!",
             "Will always choose {clinic_name} for all future blood tests, health packages, and diagnostic needs.",
             "Top-notch diagnostic laboratory with prompt service and painless blood sample collection. 10/10!",
             "Unbeatable service and accuracy. {clinic_name} is truly the most trusted lab in town.",
@@ -594,14 +595,17 @@ def generate_review_draft(clinic_name: str, category: Union[ClinicCategory, str]
     service_context = f" The patient specifically received '{clean_service}'. " if clean_service else " "
     doctor_context = f" The patient was treated by '{doctor_name}'. Naturally include {doctor_name} in the review (e.g. '{doctor_name} at {clinic_name}'). Never use awkward phrasing like '{clinic_name} with {doctor_name}'. " if doctor_name else " "
     
+    facility_label = "diagnostic laboratory" if cat_key == "Laboratory" else f"{cat_key} center"
+    lab_constraint = " 5. IMPORTANT: Never use the word 'center' or 'centre' anywhere in the review." if cat_key == "Laboratory" else ""
+
     prompt = (
-        f"Write a short, highly persuasive, authentic, and natural-sounding 5-star Google review (2-3 sentences) for '{clinic_name}', which is a premier {cat_key} center. "
+        f"Write a short, highly persuasive, authentic, and natural-sounding 5-star Google review (2-3 sentences) for '{clinic_name}', which is a premier {facility_label}. "
         f"The patient rated their experience {rating}/5 stars.{service_context}{doctor_context}"
         f"MANDATORY LOCAL SEO INSTRUCTIONS FOR GOOGLE BUSINESS PROFILE (GBP) LOCAL RANKING: "
         f"1. Explicitly mention the name '{clinic_name}' naturally in the review. "
         f"2. Seamlessly incorporate high-intent local SEO keywords relevant to {cat_key}. "
         f"3. Highlight specific patient value: gentle procedure, clean facility, prompt reports, skilled doctors, or short wait times. "
-        f"4. VARIATION DIRECTIVE: Craft a fresh, unique review with a distinct sentence structure. Avoid generic clichés and never start reviews the same way. Do not include hashtags or quotes."
+        f"4. VARIATION DIRECTIVE: Craft a fresh, unique review with a distinct sentence structure. Avoid generic clichés and never start reviews the same way. Do not include hashtags or quotes.{lab_constraint}"
     )
     
     try:
@@ -619,6 +623,8 @@ def generate_review_draft(clinic_name: str, category: Union[ClinicCategory, str]
         )
         review_text = response.choices[0].message.content.strip().strip('"').strip("'")
         if review_text and len(review_text) > 20:
+            if cat_key == "Laboratory" and re.search(r"\bcent(?:er|re)s?\b", review_text, re.IGNORECASE):
+                return generate_combinatorial_review(clinic_name, cat_key, clean_service, doctor_name)
             return review_text
         return generate_combinatorial_review(clinic_name, cat_key, clean_service, doctor_name)
     except Exception as e:
