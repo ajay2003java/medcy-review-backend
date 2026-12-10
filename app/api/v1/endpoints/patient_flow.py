@@ -1,3 +1,5 @@
+import time
+from threading import Lock
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -8,6 +10,9 @@ from app.core.constants import CATEGORY_QUESTIONS, CATEGORY_SERVICES
 from app.core.image_resolver import resolve_image_url
 
 router = APIRouter()
+_clinic_cache: dict[str, tuple[float, dict]] = {}
+_clinic_cache_lock = Lock()
+CLINIC_CACHE_TTL = 120.0
 
 @router.get("/clinic/{qr_identifier}")
 def get_clinic_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
@@ -87,13 +92,19 @@ def get_clinic_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
             "services": CATEGORY_SERVICES.get(category_enum, [])
         }
 
+    now = time.time()
+    with _clinic_cache_lock:
+        cached = _clinic_cache.get(qr_identifier)
+        if cached and cached[0] > now:
+            return cached[1]
+
     clinic = crud_clinic.get_clinic_by_qr(db, qr_identifier)
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
     
     questions = CATEGORY_QUESTIONS.get(clinic.category, [])
     
-    return {
+    payload = {
         "id": clinic.id,
         "name": clinic.name,
         "logo_url": resolve_image_url(clinic.logo_url) if clinic.logo_url else None,
@@ -102,6 +113,9 @@ def get_clinic_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
         "questions": questions,
         "services": CATEGORY_SERVICES.get(clinic.category, [])
     }
+    with _clinic_cache_lock:
+        _clinic_cache[qr_identifier] = (now + CLINIC_CACHE_TTL, payload)
+    return payload
 
 @router.post("/feedback", response_model=FeedbackResponse)
 def submit_feedback(feedback: FeedbackCreate, db: Session = Depends(get_db)):

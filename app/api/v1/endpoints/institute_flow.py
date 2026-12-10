@@ -1,3 +1,5 @@
+import time
+from threading import Lock
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -9,6 +11,9 @@ from app.core.constants import INSTITUTE_ROLE_QUESTIONS, INSTITUTE_SERVICES, Ins
 from app.core.image_resolver import resolve_image_url
 
 router = APIRouter()
+_institute_cache: dict[str, tuple[float, dict]] = {}
+_institute_cache_lock = Lock()
+INSTITUTE_CACHE_TTL = 120.0
 
 KISHORE_BHAVANA_CLINIC_ID = "b0101010-b010-b010-b010-b01010101010"
 KISHORE_BHAVANA_GOOGLE_URL = "https://www.google.com/maps/search/?api=1&query=Kishore+Bhavana+Clinic"
@@ -89,12 +94,18 @@ def get_institute_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
             "services": INSTITUTE_SERVICES.get(InstituteCategory.JUNIOR_COLLEGE, [])
         }
 
+    now = time.time()
+    with _institute_cache_lock:
+        cached = _institute_cache.get(qr_identifier)
+        if cached and cached[0] > now:
+            return cached[1]
+
     institute = crud_institute.get_institute_by_qr(db, qr_identifier)
     if not institute:
         raise HTTPException(status_code=404, detail="Institute not found")
     
     questions = CATEGORY_QUESTIONS.get(ClinicCategory.LABORATORY, []) if institute.category == InstituteCategory.LABORATORY else INSTITUTE_ROLE_QUESTIONS
-    return {
+    payload = {
         "id": institute.id,
         "name": institute.name,
         "logo_url": resolve_image_url(institute.logo_url) if institute.logo_url else None,
@@ -103,6 +114,9 @@ def get_institute_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
         "questions": questions,
         "services": INSTITUTE_SERVICES.get(institute.category, [])
     }
+    with _institute_cache_lock:
+        _institute_cache[qr_identifier] = (now + INSTITUTE_CACHE_TTL, payload)
+    return payload
 
 @router.post("/feedback", response_model=InstituteFeedbackResponse)
 def submit_institute_feedback(feedback: InstituteFeedbackCreate, db: Session = Depends(get_db)):

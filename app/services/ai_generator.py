@@ -6,8 +6,8 @@ from openai import OpenAI
 from app.core.config import settings
 from app.core.constants import ClinicCategory
 
-# Initialize only if API key is provided, otherwise fallback to local dynamic SEO engine
-client = OpenAI(api_key=settings.OPENAI_API_KEY) if settings.OPENAI_API_KEY else None
+# Fast-fail client so a down/exhausted OpenAI key never adds 5s retry delays to submissions
+client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=3.0, max_retries=0) if settings.OPENAI_API_KEY else None
 openai_quota_exhausted_until = 0
 
 def normalize_category(category: Union[ClinicCategory, str]) -> str:
@@ -631,8 +631,8 @@ def generate_review_draft(clinic_name: str, category: Union[ClinicCategory, str]
         # Fallback to combinatorial generator so reviews are ALWAYS unique and SEO-optimized
         print(f"OpenAI generator fallback triggered: {e}")
         err_msg = str(e).lower()
-        if "quota" in err_msg or "429" in err_msg or "credit_balance" in err_msg:
-            openai_quota_exhausted_until = time.time() + 300
+        if "quota" in err_msg or "429" in err_msg or "credit_balance" in err_msg or "401" in err_msg or "invalid_api_key" in err_msg:
+            openai_quota_exhausted_until = time.time() + 3600
         return generate_combinatorial_review(clinic_name, cat_key, clean_service, doctor_name)
 
 def generate_institute_review_draft(institute_name: str, role: Optional[str], rating: int, service_received: Optional[str] = None) -> str:
@@ -650,6 +650,7 @@ def generate_institute_review_draft(institute_name: str, role: Optional[str], ra
         closer = random.choice(templates['closers']).format(institute_name=institute_name, service_phrase=service_phrase)
         return f"{opener} {middle} {closer}"
     
+    global openai_quota_exhausted_until
     if not client or time.time() < openai_quota_exhausted_until:
         return generate_combinatorial_institute_review()
 
@@ -678,4 +679,7 @@ def generate_institute_review_draft(institute_name: str, role: Optional[str], ra
         return generate_combinatorial_institute_review()
     except Exception as e:
         print(f"OpenAI institute review fallback triggered: {e}")
+        err_msg = str(e).lower()
+        if "quota" in err_msg or "429" in err_msg or "credit_balance" in err_msg or "401" in err_msg or "invalid_api_key" in err_msg:
+            openai_quota_exhausted_until = time.time() + 3600
         return generate_combinatorial_institute_review()
